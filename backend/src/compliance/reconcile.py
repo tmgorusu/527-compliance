@@ -187,10 +187,17 @@ def reconcile(
     diff_a = to_money(pl_rev - sum_a, quantize, rounding)
     explained_a = del_a
     unexplained_a = to_money(diff_a - explained_a, quantize, rounding)
+    # P&L may already exclude cleaned-up rows (diff == 0): also a valid tie-out.
+    pl_excludes_a = explained_a != 0 and diff_a == 0
+    if pl_excludes_a:
+        unexplained_a = to_money(Decimal("0.00"), quantize, rounding)
 
     diff_b = to_money(pl_exp - sum_b, quantize, rounding)
     explained_b = del_b
     unexplained_b = to_money(diff_b - explained_b, quantize, rounding)
+    pl_excludes_b = explained_b != 0 and diff_b == 0
+    if pl_excludes_b:
+        unexplained_b = to_money(Decimal("0.00"), quantize, rounding)
 
     lines_out.append("TIE-OUT — SCHEDULE A vs P&L REVENUE")
     lines_out.append("-" * 60)
@@ -198,7 +205,12 @@ def reconcile(
     lines_out.append(f"  Less: Schedule A sum:           {money_str(sum_a, quantize, rounding)}")
     lines_out.append(f"  Difference:                     {money_str(diff_a, quantize, rounding)}")
     lines_out.append(
-        f"  Reconciling: Deleted Schedule A: {money_str(explained_a, quantize, rounding)}"
+        "  Reconciling: Deleted Schedule A: "
+        + (
+            "P&L already excludes deleted rows"
+            if pl_excludes_a
+            else money_str(explained_a, quantize, rounding)
+        )
     )
     lines_out.append(
         f"  Unexplained:                     {money_str(unexplained_a, quantize, rounding)}"
@@ -211,7 +223,12 @@ def reconcile(
     lines_out.append(f"  Less: Schedule B sum:           {money_str(sum_b, quantize, rounding)}")
     lines_out.append(f"  Difference:                     {money_str(diff_b, quantize, rounding)}")
     lines_out.append(
-        f"  Reconciling: Deleted Schedule B: {money_str(explained_b, quantize, rounding)}"
+        "  Reconciling: Deleted Schedule B: "
+        + (
+            "P&L already excludes deleted rows"
+            if pl_excludes_b
+            else money_str(explained_b, quantize, rounding)
+        )
     )
     lines_out.append(
         f"  Unexplained:                     {money_str(unexplained_b, quantize, rounding)}"

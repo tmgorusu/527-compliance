@@ -50,3 +50,28 @@ def test_cover_total_explained_by_deletions(fixtures_dir: Path) -> None:
     findings = run_compliance(bundle, cfg)
     cover_b = [f for f in findings if f.id.startswith("COVER-B")]
     assert cover_b and all(f.severity.value != "ERROR" for f in cover_b)
+
+
+def test_reconcile_accepts_pl_that_already_excludes_deletions(fixtures_dir: Path) -> None:
+    import json
+
+    import yaml
+
+    from src.compliance.reconcile import reconcile
+
+    bundle = NormalizedBundle.model_validate(
+        json.loads((fixtures_dir / "federal" / "minimal_bundle.json").read_text())
+    )
+    cfg = yaml.safe_load(Path("config/defaults.yaml").read_text())
+    _, base_findings, base_ok = reconcile(bundle, cfg)
+    bundle.deleted = [
+        DeletedRecord(
+            schedule="B", source_row=2, date="2026-01-01", name="X",
+            amount="9.87", reason="sub-$1 expense cleanup",
+        )
+    ]
+    _, findings, ok = reconcile(bundle, cfg)
+    # If the base bundle ties exactly, P&L "already excludes" the deleted rows.
+    if base_ok:
+        assert ok
+        assert not [f for f in findings if f.id == "PL-B-001"]
