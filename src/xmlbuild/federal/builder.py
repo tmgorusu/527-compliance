@@ -63,6 +63,36 @@ def build_form_8872(
     (Phase 2 default: ``integer_cents``). When ``config`` is ``None``, loads
     ``config/defaults.yaml``.
     """
+    xml_bytes, errors = _build_xml_bytes(bundle, config)
+    if errors:
+        raise FederalXmlValidationError(errors)
+    validate_form_8872(xml_bytes)
+    return xml_bytes
+
+
+def build_form_8872_lenient(
+    bundle: NormalizedBundle,
+    config: dict[str, Any] | None = None,
+) -> tuple[bytes, list[str]]:
+    """Always return XML bytes, plus a list of schema / data-quality issues.
+
+    Unlike :func:`build_form_8872`, builder-level and XSD problems are returned
+    as messages instead of raised, so callers can still ship the XML for human
+    review. Rows with unparseable amounts are skipped (and reported).
+    """
+    xml_bytes, errors = _build_xml_bytes(bundle, config)
+    issues = list(errors)
+    try:
+        validate_form_8872(xml_bytes)
+    except FederalXmlValidationError as exc:
+        issues.extend(exc.messages if hasattr(exc, "messages") else [str(exc)])
+    return xml_bytes, issues
+
+
+def _build_xml_bytes(
+    bundle: NormalizedBundle,
+    config: dict[str, Any] | None,
+) -> tuple[bytes, list[str]]:
     cfg = _resolve_config(config)
     encoding = _amount_encoding(cfg)
     errors: list[str] = []
@@ -92,9 +122,6 @@ def build_form_8872(
     _append_schedule_a(root, bundle.schedule_a, encoding, errors)
     _append_schedule_b(root, bundle.schedule_b, encoding, errors)
 
-    if errors:
-        raise FederalXmlValidationError(errors)
-
     xml_bytes = etree.tostring(
         root,
         xml_declaration=True,
@@ -104,9 +131,7 @@ def build_form_8872(
     # lxml pretty_print uses 2-space indent; normalize to ensure trailing newline
     if not xml_bytes.endswith(b"\n"):
         xml_bytes += b"\n"
-
-    validate_form_8872(xml_bytes)
-    return xml_bytes
+    return xml_bytes, errors
 
 
 def _resolve_config(config: dict[str, Any] | None) -> dict[str, Any]:

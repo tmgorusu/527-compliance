@@ -203,7 +203,8 @@ async def run(
             inputs=inputs,
             output=output,
             config_path=CONFIG_PATH if CONFIG_PATH.exists() else None,
-            fail_on_compliance_error=True,
+            # Always emit XML; ERROR findings are flags for human review.
+            fail_on_compliance_error=False,
         )
 
         findings = [
@@ -237,7 +238,7 @@ async def run(
 
             deleted_total = f"{sum((Decimal(d.amount) for d in deleted_rows), Decimal('0.00')):.2f}"
         return RunResponse(
-            ok=result.ok,
+            ok=result.ok and not any(f.severity == "ERROR" for f in findings),
             jurisdiction=result.jurisdiction,
             error=result.error,
             findings=findings,

@@ -288,7 +288,11 @@ export function Workspace() {
                         borderColor: result.ok ? "var(--ok)" : "var(--err)",
                       }}
                     >
-                      {result.ok ? "Ready for human review" : "Needs attention"}
+                      {result.ok
+                        ? "Ready for human review"
+                        : result.federal_xml_base64
+                          ? "XML generated — review flags"
+                          : "Needs attention"}
                     </span>
                     <p className="mt-2 text-lg font-semibold tracking-[-0.02em] text-[var(--ink)]">
                       {result.organization_name || "Filing package"}

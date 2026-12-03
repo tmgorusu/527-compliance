@@ -178,16 +178,36 @@ def run_pipeline(
                 apis.build_form_8872,
                 "src.xmlbuild.federal.build_form_8872 (Agent B)",
             )
-            xml_bytes = build_fn(bundle, config)
-            if isinstance(xml_bytes, str):
-                xml_bytes = xml_bytes.encode("utf-8")
-            result.federal_xml = xml_bytes
+            if fail_on_compliance_error:
+                xml_bytes = build_fn(bundle, config)
+                if isinstance(xml_bytes, str):
+                    xml_bytes = xml_bytes.encode("utf-8")
+                validate_fn = require(
+                    apis.validate_form_8872,
+                    "src.xmlbuild.federal.validate_form_8872 (Agent B)",
+                )
+                validate_fn(xml_bytes)
+            else:
+                # Lenient: always emit XML; schema/data issues become findings.
+                from src.xmlbuild.federal import build_form_8872_lenient
 
-            validate_fn = require(
-                apis.validate_form_8872,
-                "src.xmlbuild.federal.validate_form_8872 (Agent B)",
-            )
-            validate_fn(xml_bytes)
+                xml_bytes, xml_issues = build_form_8872_lenient(bundle, config)
+                for i, msg in enumerate(xml_issues, start=1):
+                    findings.append(
+                        Finding(
+                            id=f"XML-{i:03d}",
+                            severity=Severity.ERROR,
+                            rule="xml_schema",
+                            sheet=None,
+                            row=None,
+                            field=None,
+                            message=(
+                                f"XML still generated, but IRS schema/data issue: {msg}"
+                            ),
+                            source="IRS 8872Schema.xsd",
+                        )
+                    )
+            result.federal_xml = xml_bytes
 
             fed_name = (
                 (config.get("OUTPUT") or {}).get("federal_xml_path")

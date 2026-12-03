@@ -211,53 +211,82 @@ def run_compliance(bundle: NormalizedBundle, config: Mapping[str, Any]) -> list[
     sum_a = sum_money([r.amount for r in bundle.schedule_a], quantize, rounding)
     sum_b = sum_money([r.amount for r in bundle.schedule_b], quantize, rounding)
 
-    if bundle.cover.schedule_a_total is not None:
-        cover_a = to_money(bundle.cover.schedule_a_total, quantize, rounding)
-        if cover_a != sum_a:
-            findings.append(
-                _finding(
-                    id="COVER-A-001",
-                    severity=Severity.ERROR,
-                    rule="cover_schedule_a_total",
-                    sheet="cover",
-                    row=bundle.cover.source_row,
-                    field="schedule_a_total",
-                    message=(
-                        f"Cover schedule_a_total {cover_a} does not equal "
-                        f"Schedule A sum {sum_a}."
-                    ),
-                    source="IRS Instructions for Form 8872 (Oct 2020) Line 9",
-                    context={
-                        "cover_total": str(cover_a),
-                        "schedule_sum": str(sum_a),
-                        "difference": str(cover_a - sum_a),
-                    },
-                )
-            )
+    # Cover totals in the source workbook include rows later removed at upload
+    # ($1.00 / sub-$1 cleanup). Compare against sum + deleted so those don't
+    # surface as false ERRORs; report the explained gap as INFO instead.
+    deleted_a = sum_money(
+        [d.amount for d in bundle.deleted if d.schedule == "A"], quantize, rounding
+    )
+    deleted_b = sum_money(
+        [d.amount for d in bundle.deleted if d.schedule == "B"], quantize, rounding
+    )
 
-    if bundle.cover.schedule_b_total is not None:
-        cover_b = to_money(bundle.cover.schedule_b_total, quantize, rounding)
-        if cover_b != sum_b:
+    def _cover_check(
+        *, sheet_id: str, label: str, line: str, field: str, cover_val: Any,
+        schedule_sum: Any, deleted: Any,
+    ) -> None:
+        cover = to_money(cover_val, quantize, rounding)
+        if cover == schedule_sum:
+            return
+        if deleted != 0 and cover == schedule_sum + deleted:
             findings.append(
                 _finding(
-                    id="COVER-B-001",
-                    severity=Severity.ERROR,
-                    rule="cover_schedule_b_total",
+                    id=f"COVER-{sheet_id}-002",
+                    severity=Severity.INFO,
+                    rule=f"cover_{field}",
                     sheet="cover",
                     row=bundle.cover.source_row,
-                    field="schedule_b_total",
+                    field=field,
                     message=(
-                        f"Cover schedule_b_total {cover_b} does not equal "
-                        f"Schedule B sum {sum_b}."
+                        f"Cover {field} {cover} = Schedule {label} sum {schedule_sum} "
+                        f"+ {deleted} removed at upload (sub-$1 / $1.00 cleanup). "
+                        "Explained; XML uses the cleaned schedules."
                     ),
-                    source="IRS Instructions for Form 8872 (Oct 2020) Line 10",
+                    source=f"IRS Instructions for Form 8872 (Oct 2020) {line}",
                     context={
-                        "cover_total": str(cover_b),
-                        "schedule_sum": str(sum_b),
-                        "difference": str(cover_b - sum_b),
+                        "cover_total": str(cover),
+                        "schedule_sum": str(schedule_sum),
+                        "deleted_total": str(deleted),
                     },
                 )
             )
+            return
+        findings.append(
+            _finding(
+                id=f"COVER-{sheet_id}-001",
+                severity=Severity.ERROR,
+                rule=f"cover_{field}",
+                sheet="cover",
+                row=bundle.cover.source_row,
+                field=field,
+                message=(
+                    f"Cover {field} {cover} does not equal Schedule {label} sum "
+                    f"{schedule_sum}"
+                    + (f" (+ {deleted} deleted at upload)" if deleted != 0 else "")
+                    + "."
+                ),
+                source=f"IRS Instructions for Form 8872 (Oct 2020) {line}",
+                context={
+                    "cover_total": str(cover),
+                    "schedule_sum": str(schedule_sum),
+                    "deleted_total": str(deleted),
+                    "difference": str(cover - schedule_sum),
+                },
+            )
+        )
+
+    if bundle.cover.schedule_a_total is not None:
+        _cover_check(
+            sheet_id="A", label="A", line="Line 9", field="schedule_a_total",
+            cover_val=bundle.cover.schedule_a_total, schedule_sum=sum_a,
+            deleted=deleted_a,
+        )
+    if bundle.cover.schedule_b_total is not None:
+        _cover_check(
+            sheet_id="B", label="B", line="Line 10", field="schedule_b_total",
+            cover_val=bundle.cover.schedule_b_total, schedule_sum=sum_b,
+            deleted=deleted_b,
+        )
 
     # --- 4. Near-duplicate names ---
     names_a = [
