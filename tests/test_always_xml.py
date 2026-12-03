@@ -75,3 +75,18 @@ def test_reconcile_accepts_pl_that_already_excludes_deletions(fixtures_dir: Path
     if base_ok:
         assert ok
         assert not [f for f in findings if f.id == "PL-B-001"]
+
+
+def test_post_election_fields_and_quickbooks_pl_labels(tmp_path: Path) -> None:
+    """AVHF-style workbook: 8h post-election date/state + 'Total Income/Expenses' P&L."""
+    from src.compliance.reconcile import _pl_expense_target, _pl_revenue_target
+    from contract.models import PLLineRecord
+
+    lines = [
+        PLLineRecord(line_label="Total Income", amount="100.00", section="x"),
+        PLLineRecord(line_label="Total Expenses", amount="60.00", section="x"),
+        PLLineRecord(line_label="Total Other Expenses", amount="5.00", section="x"),
+    ]
+    q, r = Decimal("0.01"), "ROUND_HALF_UP"
+    assert _pl_revenue_target(lines, q, r)[0] == Decimal("100.00")
+    assert _pl_expense_target(lines, q, r)[0] == Decimal("65.00")

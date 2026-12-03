@@ -337,6 +337,36 @@ def run_compliance(bundle: NormalizedBundle, config: Mapping[str, Any]) -> list[
             )
         )
 
+    # --- 4b. Cover addresses: same street + city but different ZIP5 ---
+    cover_addrs = {
+        "mailing": bundle.cover.mailing,
+        "custodian": bundle.cover.custodian,
+        "contact": bundle.cover.contact,
+        "business": bundle.cover.business,
+    }
+    by_street: dict[tuple[str, str, str], dict[str, str]] = {}
+    for label, a in cover_addrs.items():
+        key = (a.address_line1.upper(), a.city.upper(), a.state.upper())
+        by_street.setdefault(key, {})[label] = a.zip5
+    for (street, city, _st), zips in sorted(by_street.items()):
+        if len(set(zips.values())) > 1:
+            findings.append(
+                _finding(
+                    id="COVER-ZIP-001",
+                    severity=Severity.WARN,
+                    rule="cover_zip_mismatch",
+                    sheet="cover",
+                    row=bundle.cover.source_row,
+                    field="zip5",
+                    message=(
+                        f"Cover addresses at {street}, {city} use different ZIP5 "
+                        f"values {dict(sorted(zips.items()))}; confirm before filing."
+                    ),
+                    source="client_style_guide",
+                    context={"zip5_by_address": dict(sorted(zips.items()))},
+                )
+            )
+
     # --- 5. Amended report restatement reminder ---
     if bundle.cover.filing_type == "amended":
         findings.append(

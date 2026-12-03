@@ -62,6 +62,13 @@ def _pl_revenue_target(lines: list[PLLineRecord], quantize: Decimal, rounding: s
         return total, "Total for Revenue + Total for Other Revenue"
     if rev is not None:
         return to_money(rev, quantize, rounding), "Total for Revenue"
+    # QuickBooks-style P&L: "Total Income" (optionally + other income).
+    income = _pick_pl_amount(lines, "Total Income")
+    if income is not None:
+        other_inc = _pick_pl_amount(lines, "Total Other Income")
+        total = income + other_inc if other_inc is not None else income
+        label = "Total Income" + (" + Total Other Income" if other_inc is not None else "")
+        return to_money(total, quantize, rounding), label
     # Fallback: first line whose label contains SCHEDULE A hint via section/label
     for line in lines:
         if "SCHEDULE A" in _label_key(line.line_label):
@@ -87,6 +94,16 @@ def _pl_expense_target(lines: list[PLLineRecord], quantize: Decimal, rounding: s
             total = to_money(exp + contrib, quantize, rounding)
             return total, "Total for Expenditures + Total for Contribution"
         return to_money(exp, quantize, rounding), "Total for Expenditures"
+    # QuickBooks-style P&L: "Total Expenses" (+ "Total Other Expenses").
+    texp = _pick_pl_amount(lines, "Total Expenses")
+    if texp is not None:
+        tother = _pick_pl_amount(lines, "Total Other Expenses")
+        if tother is not None:
+            return (
+                to_money(texp + tother, quantize, rounding),
+                "Total Expenses + Total Other Expenses",
+            )
+        return to_money(texp, quantize, rounding), "Total Expenses"
     raise ValueError(
         "P&L has no identifiable expense total (expected 'Total for Expenditures')"
     )

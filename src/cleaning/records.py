@@ -197,6 +197,15 @@ def clean_cover(
             report_type = inferred
         email = xml_safe(normalize_whitespace(_get(row, "email")))
         # Emails are not ALL CAPS — preserve for delivery validity.
+        # Workbook has separate pre-election (8g) and post-election (8h) fields;
+        # post_general_election reports use the 8h date/state.
+        election_date_raw = _get(row, "election_date").strip()
+        election_state_raw = _get(row, "election_state").strip()
+        if report_type == "post_general_election":
+            election_date_raw = election_date_raw or _get(row, "post_election_date").strip()
+            election_state_raw = (
+                election_state_raw or _get(row, "post_election_state").strip()
+            )
         election_type_raw = _blank_to_none(_get(row, "election_type"))
         election_type = election_type_raw.lower() if election_type_raw else None
         cover = CoverRecord(
@@ -210,14 +219,10 @@ def clean_cover(
             monthly_month=_blank_to_none(_get(row, "monthly_month")),
             election_type=election_type,  # type: ignore[arg-type]
             election_date=(
-                normalize_date(_get(row, "election_date"))
-                if _get(row, "election_date").strip()
-                else None
+                normalize_date(election_date_raw) if election_date_raw else None
             ),
             election_state=(
-                normalize_state(_get(row, "election_state"))
-                if _get(row, "election_state").strip()
-                else None
+                normalize_state(election_state_raw) if election_state_raw else None
             ),
             date_established=normalize_date(_get(row, "date_established")),
             email=email,
